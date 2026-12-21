@@ -10,7 +10,15 @@ namespace NServiceBus
     }
     public static class RequestResponseExtensions
     {
+        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("When trimming is enabled, routing a message using its runtime type cannot be stat" +
+            "ically analyzed by the trimmer. Use the generic overload or, when the message ty" +
+            "pe is not known at compile time, the overload accepting an explicit Type.")]
         public static System.Threading.Tasks.Task<TResponse> Request<TResponse>(this NServiceBus.IMessageSession session, object requestMessage, System.Threading.CancellationToken cancellationToken = default) { }
+        [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode("When trimming is enabled, routing a message using its runtime type cannot be stat" +
+            "ically analyzed by the trimmer. Use the generic overload or, when the message ty" +
+            "pe is not known at compile time, the overload accepting an explicit Type.")]
         public static System.Threading.Tasks.Task<TResponse> Request<TResponse>(this NServiceBus.IMessageSession session, object requestMessage, NServiceBus.SendOptions options, System.Threading.CancellationToken cancellationToken = default) { }
+        public static System.Threading.Tasks.Task<TResponse> Request<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.None | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.Interfaces)]  TRequest, TResponse>(this NServiceBus.IMessageSession session, TRequest requestMessage, System.Threading.CancellationToken cancellationToken = default) { }
+        public static System.Threading.Tasks.Task<TResponse> Request<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.None | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.NonPublicConstructors | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicProperties | System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.Interfaces)]  TRequest, TResponse>(this NServiceBus.IMessageSession session, TRequest requestMessage, NServiceBus.SendOptions options, System.Threading.CancellationToken cancellationToken = default) { }
     }
 }

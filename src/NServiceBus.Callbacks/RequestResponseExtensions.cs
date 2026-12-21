@@ -1,9 +1,11 @@
 ﻿namespace NServiceBus
 {
     using System;
+    using System.Diagnostics.CodeAnalysis;
     using System.Threading;
     using System.Threading.Tasks;
     using Extensibility;
+    using Particular.Obsoletes;
 
     /// <summary>
     /// Request/response extension methods.
@@ -24,9 +26,36 @@
         /// <param name="requestMessage">The request message.</param>
         /// <param name="cancellationToken">The cancellation token used to cancel the request.</param>
         /// <returns>A task which contains the response when it is completed.</returns>
+        [PreObsolete("https://github.com/Particular/NServiceBus/issues/7906",
+            ReplacementTypeOrMember = "Request<TRequest, TResponse>(IMessageSession, TRequest, CancellationToken)",
+            Note = "The object-only overload uses message.GetType() at runtime which is not trimming safe. Use the generic or explicit Type overload instead.")]
+        [RequiresUnreferencedCode("When trimming is enabled, routing a message using its runtime type cannot be statically analyzed by the trimmer. Use the generic overload or, when the message type is not known at compile time, the overload accepting an explicit Type.")]
         public static Task<TResponse> Request<TResponse>(this IMessageSession session, object requestMessage, CancellationToken cancellationToken = default)
         {
             return session.Request<TResponse>(requestMessage, new SendOptions(), cancellationToken);
+        }
+
+        /// <summary>
+        /// Sends a <paramref name="requestMessage" /> to the configured destination and returns back a
+        /// <see cref="Task{TResponse}" /> which can be awaited.
+        /// </summary>
+        /// <remarks>
+        /// The task returned is non durable. When the AppDomain is unloaded or the response task is canceled.
+        /// Messages can still arrive to the requesting endpoint but in that case no handling code will be attached to consume
+        /// that response message and therefore the message will be moved to the error queue.
+        /// </remarks>
+        /// <typeparam name="TRequest">The request type.</typeparam>
+        /// <typeparam name="TResponse">The response type.</typeparam>
+        /// <param name="session">The session.</param>
+        /// <param name="requestMessage">The request message.</param>
+        /// <param name="cancellationToken">The cancellation token used to cancel the request.</param>
+        /// <returns>A task which contains the response when it is completed.</returns>
+        public static Task<TResponse> Request<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors
+                                                          | DynamicallyAccessedMemberTypes.NonPublicConstructors
+                                                          | DynamicallyAccessedMemberTypes.PublicProperties
+                                                          | DynamicallyAccessedMemberTypes.Interfaces)] TRequest, TResponse>(this IMessageSession session, TRequest requestMessage, CancellationToken cancellationToken = default)
+        {
+            return session.Request<TRequest, TResponse>(requestMessage, new SendOptions(), cancellationToken);
         }
 
         /// <summary>
@@ -44,6 +73,10 @@
         /// <param name="options">The options for the send.</param>
         /// <param name="cancellationToken">The cancellation token used to cancel the request.</param>
         /// <returns>A task which contains the response when it is completed.</returns>
+        [PreObsolete("https://github.com/Particular/NServiceBus/issues/7906",
+            ReplacementTypeOrMember = "Request<TRequest, TResponse>(IMessageSession, TRequest, SendOptions, CancellationToken)",
+            Note = "The object-only overload uses message.GetType() at runtime which is not trimming safe. Use the generic or explicit Type overload instead.")]
+        [RequiresUnreferencedCode("When trimming is enabled, routing a message using its runtime type cannot be statically analyzed by the trimmer. Use the generic overload or, when the message type is not known at compile time, the overload accepting an explicit Type.")]
         public static async Task<TResponse> Request<TResponse>(this IMessageSession session, object requestMessage, SendOptions options, CancellationToken cancellationToken = default)
         {
             if (requestMessage == null)
@@ -71,6 +104,57 @@
             using (options.RegisterTokenSource(adapter))
             {
                 await session.Send(requestMessage, options, cancellationToken).ConfigureAwait(false);
+
+                return await tcs.Task.ConfigureAwait(false);
+            }
+        }
+
+        /// <summary>
+        /// Sends a <paramref name="requestMessage" /> to the configured destination and returns back a
+        /// <see cref="Task{TResponse}" /> which can be awaited.
+        /// </summary>
+        /// <remarks>
+        /// The task returned is non durable. When the AppDomain is unloaded or the response task is canceled.
+        /// Messages can still arrive to the requesting endpoint but in that case no handling code will be attached to consume
+        /// that response message and therefore the message will be moved to the error queue.
+        /// </remarks>
+        /// <typeparam name="TRequest">The request type.</typeparam>
+        /// <typeparam name="TResponse">The response type.</typeparam>
+        /// <param name="session">The session.</param>
+        /// <param name="requestMessage">The request message.</param>
+        /// <param name="options">The options for the send.</param>
+        /// <param name="cancellationToken">The cancellation token used to cancel the request.</param>
+        /// <returns>A task which contains the response when it is completed.</returns>
+        public static async Task<TResponse> Request<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors
+                                                          | DynamicallyAccessedMemberTypes.NonPublicConstructors
+                                                          | DynamicallyAccessedMemberTypes.PublicProperties
+                                                          | DynamicallyAccessedMemberTypes.Interfaces)] TRequest, TResponse>(this IMessageSession session, TRequest requestMessage, SendOptions options, CancellationToken cancellationToken = default)
+        {
+            if (requestMessage == null)
+            {
+                throw new ArgumentNullException(nameof(requestMessage));
+            }
+
+            if (options == null)
+            {
+                throw new ArgumentNullException(nameof(options));
+            }
+
+            if (session == null)
+            {
+                throw new ArgumentNullException(nameof(session));
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var tcs = new TaskCompletionSource<TResponse>();
+            var adapter = new TaskCompletionSourceAdapter<TResponse>(tcs);
+            options.RouteReplyToThisInstance();
+            options.RegisterCancellationToken(cancellationToken);
+
+            using (options.RegisterTokenSource(adapter))
+            {
+                await session.Send<TRequest>(requestMessage, options, cancellationToken).ConfigureAwait(false);
 
                 return await tcs.Task.ConfigureAwait(false);
             }

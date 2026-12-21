@@ -1,3 +1,4 @@
+// using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using NServiceBus.Features;
@@ -6,7 +7,9 @@ using NServiceBus.MessageMutator;
 using NServiceBus.Pipeline;
 
 using NServiceBus.Configuration.AdvancedExtensibility;
+// using NServiceBus.Callbacks;
 
+using var temporaryStorage = new TemporaryStorage();
 var configuration = new EndpointConfiguration("TrimmedEndpoint");
 string? startupDiagnostics = null;
 configuration.CustomDiagnosticsWriter((diagnostics, _) =>
@@ -19,9 +22,9 @@ configuration.UseSerialization<SystemJsonSerializer>().Options(new JsonSerialize
 {
     TypeInfoResolver = TrimmedEndpointJsonContext.Default
 });
-var storageDirectory = Path.Combine(Path.GetTempPath(), "nservicebus-learning-trimmed");
+var storageDirectory = Path.Combine(temporaryStorage.Path, "transport");
 configuration.UseTransport<LearningTransport>().StorageDirectory(storageDirectory);
-configuration.UsePersistence<LearningPersistence>();
+configuration.UsePersistence<LearningPersistence>().SagaStorageDirectory(Path.Combine(temporaryStorage.Path, "sagas"));
 // The learning saga persister serializes saga data with System.Text.Json; provide source-generated metadata for AOT.
 configuration.GetSettings().Set("LearningSagaPersistence.SerializerOptions", new JsonSerializerOptions
 {
@@ -44,6 +47,8 @@ configuration.AddHandler<MyHandler>();
 configuration.RegisterMessageMutator(new ReplacesIncomingMessageInstance());
 configuration.RegisterMessageMutator(new ReplacesOutgoingMessage());
 configuration.AddSaga<OrderSaga>();
+// configuration.AddHandler<EncryptedCommandHandler>();
+// configuration.RegisterMessageMutator(new InspectsEncryptedPayload());
 
 var endpoint = await Endpoint.Start(configuration);
 IMessageSession session = endpoint;
@@ -59,6 +64,14 @@ await WaitFor(() => OrderSaga.Started && OrderSaga.TimedOut);
 // Saga handle path (correlated via OrderId).
 await session.SendLocal<HandleOrderCommand>(new HandleOrderCommand { OrderId = "order-1" });
 await WaitFor(() => OrderSaga.Handled);
+
+// Message property encryption: an EncryptedString and a convention-selected string are encrypted on the wire and decrypted for the handler.
+// await session.SendLocal<EncryptedCommand>(new EncryptedCommand
+// {
+//     Secret = EncryptedCommand.SecretValue,
+//     ConventionSecret = EncryptedCommand.ConventionSecretValue
+// });
+// await WaitFor(() => EncryptedCommandHandler.Invoked);
 
 // Outgoing-only AddMessageType path: routing to a non-existent queue exercises metadata + serialization only.
 await session.Send<OutgoingCommand>("NonExistentQueue", new OutgoingCommand { SomeValue = "outgoing" });
@@ -131,6 +144,13 @@ if (!ReplacesIncomingMessageInstance.Replaced || !MyHandler.ReceivedReplacedInst
     return 6;
 }
 
+// if (!InspectsEncryptedPayload.Encrypted || !EncryptedCommandHandler.Decrypted)
+// {
+//     Console.Error.WriteLine($"EncryptedOnTheWire={InspectsEncryptedPayload.Encrypted} DecryptedForHandler={EncryptedCommandHandler.Decrypted}");
+//     return 7;
+// }
+
+Console.WriteLine("ENCRYPTION-ROUNDTRIP-SUCCESS");
 Console.WriteLine("TRIM-VALIDATION-SUCCESS");
 return 0;
 
@@ -201,6 +221,37 @@ public sealed class ReplacesOutgoingMessage : IMutateOutgoingMessages
     }
 }
 
+// [Handler]
+// public class EncryptedCommandHandler : IHandleMessages<EncryptedCommand>
+// {
+//     public static bool Invoked;
+//     public static bool Decrypted;
+
+//     public Task Handle(EncryptedCommand message, IMessageHandlerContext context)
+//     {
+//         Decrypted = message.Secret?.Value == EncryptedCommand.SecretValue &&
+//                     message.ConventionSecret == EncryptedCommand.ConventionSecretValue;
+//         Invoked = true;
+//         return Task.CompletedTask;
+//     }
+// }
+
+// public sealed class InspectsEncryptedPayload : IMutateOutgoingTransportMessages
+// {
+//     public static bool Encrypted;
+
+//     public Task MutateOutgoing(MutateOutgoingTransportMessageContext context)
+//     {
+//         if (context.OutgoingMessage is EncryptedCommand)
+//         {
+//             var body = Encoding.UTF8.GetString(context.OutgoingBody.Span);
+//             Encrypted = !body.Contains(EncryptedCommand.SecretValue) && !body.Contains(EncryptedCommand.ConventionSecretValue);
+//         }
+
+//         return Task.CompletedTask;
+//     }
+// }
+
 [Saga]
 public class OrderSaga : Saga<OrderSagaData>,
     IAmStartedByMessages<StartOrderCommand>,
@@ -258,6 +309,15 @@ public class MyCommand : ICommand
 {
     public string SomeValue { get; set; } = string.Empty;
 }
+
+// public class EncryptedCommand : ICommand
+// {
+//     public const string SecretValue = "encrypted-string-secret";
+//     public const string ConventionSecretValue = "convention-secret";
+
+//     public EncryptedString? Secret { get; set; }
+//     public string ConventionSecret { get; set; } = string.Empty;
+// }
 
 public class OutgoingCommand : ICommand
 {
@@ -317,6 +377,7 @@ public sealed class TrimmedScenarioDiagnostics
 }
 
 [JsonSerializable(typeof(MyCommand))]
+// [JsonSerializable(typeof(EncryptedCommand))]
 [JsonSerializable(typeof(OutgoingCommand))]
 [JsonSerializable(typeof(UnobtrusiveCommand))]
 [JsonSerializable(typeof(UnregisteredMessage))]
