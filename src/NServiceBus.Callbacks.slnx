@@ -9,4 +9,5 @@
   <Project Path="NServiceBus.Callbacks.Testing/NServiceBus.Callbacks.Testing.csproj" />
   <Project Path="NServiceBus.Callbacks.Tests/NServiceBus.Callbacks.Tests.csproj" />
   <Project Path="NServiceBus.Callbacks/NServiceBus.Callbacks.csproj" />
+  <Project Path="TrimmedEndpoint/TrimmedEndpoint.csproj" />
 </Solution>
